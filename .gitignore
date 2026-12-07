@@ -1,0 +1,4 @@
+node_modules/
+uploads/
+data/capsules.json
+data/capsules.json.tmp

@@ -1,0 +1,24 @@
+# Render deploy for the Time Capsule app.
+# IMPORTANT: Render's FREE web service cannot attach a persistent disk, and its
+# filesystem is wiped on every spin-down/redeploy — uploads would vanish.
+# This file therefore uses the Starter instance ($7/mo) + a 1 GB disk
+# ($0.25/mo) = $7.25/mo total. That is the cheapest setup where uploads
+# actually persist. See DEPLOY.md for the $0 alternative (Cloudflare R2).
+services:
+  - type: web
+    name: time-capsule
+    env: node
+    plan: starter
+    buildCommand: npm install
+    startCommand: node server.js
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: DATA_DIR
+        value: /var/data/time-capsule
+      - key: UPLOAD_DIR
+        value: /var/data/time-capsule/uploads
+    disk:
+      name: time-capsule-data
+      mountPath: /var/data/time-capsule
+      sizeGB: 1
