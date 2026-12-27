@@ -53,7 +53,7 @@ async function loadQueue() {
   document.getElementById('pendingTitle').textContent = `Waiting for review (${pending.length})`;
   document.getElementById('approvedTitle').textContent = `On the site now (${approved.length})`;
   document.getElementById('pendingList').innerHTML = pending.length
-    ? pending.map(c => entryHtml(c, `
+    ? '<button class="big approve" onclick="approveAllWaiting()">Approve all waiting</button>' + pending.map(c => entryHtml(c, `
         <button class="big approve" onclick="approveEntry('${c.id}')">✓ Approve — put it on the site</button>
         <button class="big danger" onclick="rejectEntry('${c.id}')">✕ Reject — delete it</button>`)).join('')
     : '<p class="empty">Nothing waiting. New uploads will show up here for your OK.</p>';
@@ -68,6 +68,10 @@ async function loadQueue() {
 window.approveEntry = async function (id) {
   try { await api(`/api/admin/${encodeURIComponent(id)}/approve`, { method: 'POST' }); await loadQueue(); }
   catch (e) { alert('Could not approve: ' + e.message); }
+};
+window.approveAllWaiting = async function () {
+  try { await api('/api/admin/approve-all', { method: 'POST' }); await loadQueue(); }
+  catch (e) { alert('Could not approve all: ' + e.message); }
 };
 window.rejectEntry = async function (id) {
   if (!confirm('Reject this upload? The entry and its photos are deleted for good.')) return;
