@@ -9,6 +9,7 @@ const multer = require('multer');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const nodemailer = require('nodemailer');
 
 const app = express();
 app.set('trust proxy', 1); // Render sits behind a proxy; req.ip = real visitor
@@ -17,6 +18,33 @@ const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'capsules.json');
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, 'uploads');
 const ADMIN_KEY = process.env.ADMIN_KEY || '';
+
+// Email alert on each new upload (optional; set in Render > Environment):
+// NOTIFY_EMAIL = where alerts go; SMTP_USER/SMTP_PASS = sending mailbox
+// (for Gmail use an App Password); SITE_URL = public site address.
+const NOTIFY_EMAIL = process.env.NOTIFY_EMAIL || '';
+const SITE_URL = (process.env.SITE_URL || 'https://time-capsule-vim2.onrender.com').replace(/\/$/, '');
+const mailer = (process.env.SMTP_USER && process.env.SMTP_PASS) ? nodemailer.createTransport({
+  host: process.env.SMTP_HOST || 'smtp.gmail.com',
+  port: parseInt(process.env.SMTP_PORT || '465', 10),
+  secure: (process.env.SMTP_PORT || '465') === '465',
+  auth: { user: process.env.SMTP_USER, pass: process.env.SMTP_PASS }
+}) : null;
+
+function notifyUpload(entry) {
+  if (!mailer || !NOTIFY_EMAIL) return;
+  const where = [entry.street, entry.town, entry.state].filter(Boolean).join(', ');
+  mailer.sendMail({
+    from: process.env.SMTP_FROM || process.env.SMTP_USER,
+    to: NOTIFY_EMAIL,
+    subject: 'Time Capsule: new photo to approve — ' + entry.title,
+    text: 'Someone uploaded photos to Time Capsule and they are waiting for your approval.\n\n' +
+      'Place: ' + entry.title + '\nWhere: ' + where + '\nFrom: ' + entry.creditOld + '\n\n' +
+      'Review and approve here:\n' + SITE_URL + '/admin\n\n' +
+      'You will need to enter your admin key.'
+  }).catch(e => console.error('Upload email alert failed:', e.message));
+}
+
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -200,6 +228,7 @@ app.post('/api/capsules', (req, res) => {
       };
       capsules.push(entry);
       saveStore(capsules);
+      notifyUpload(entry);
       res.status(201).json({ ok: true, status: 'pending', id: entry.id });
     } catch (e) {
       deleteUploaded(req);
