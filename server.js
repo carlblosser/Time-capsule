@@ -145,6 +145,7 @@ async function geocode(query) {
     displayName: results[0].display_name
   };
 }
+
 // Known address corrections (typos / missing house numbers) so pins land
 // on the actual building, not the town center.
 const ADDRESS_FIXES = [
