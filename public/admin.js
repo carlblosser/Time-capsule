@@ -3,7 +3,7 @@
 const keySection = document.getElementById('keySection');
 const queueSection = document.getElementById('queueSection');
 const keyMsg = document.getElementById('keyMsg');
-let adminKey = sessionStorage.getItem('tc_admin_key') || '';
+let adminKey = ''; // Always ask for the key when the admin page opens.
 
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -87,7 +87,6 @@ document.getElementById('keyForm').addEventListener('submit', async (e) => {
   keyMsg.className = 'form-msg';
   try {
     await loadQueue();
-    sessionStorage.setItem('tc_admin_key', adminKey);
     keyMsg.textContent = '';
   } catch (err) {
     keyMsg.textContent = err.message;
@@ -96,11 +95,8 @@ document.getElementById('keyForm').addEventListener('submit', async (e) => {
 });
 document.getElementById('refreshBtn').addEventListener('click', () => loadQueue().catch(e => alert(e.message)));
 document.getElementById('forgetBtn').addEventListener('click', () => {
-  sessionStorage.removeItem('tc_admin_key');
   adminKey = '';
   queueSection.hidden = true;
   keySection.hidden = false;
 });
 
-// If a key is already in this tab's session, go straight to the queue.
-if (adminKey) loadQueue().catch(() => { keySection.hidden = false; queueSection.hidden = true; });
