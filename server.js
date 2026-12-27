@@ -1,6 +1,7 @@
-// Time Capsule — deployable server
+// Time Capsule — deployable server (approve-first edition, Dec 2026)
 // Node + Express + JSON file store + disk uploads.
-// No database server needed; the JSON store + uploads folder live on disk.
+// Starts EMPTY: no seed entries. Visitor uploads are "pending" and stay
+// invisible to the public until the admin approves them at /admin.
 // On hosts with a persistent disk (e.g. Render), point DATA_DIR at the disk
 // and everything visitors upload survives restarts and redeploys.
 const express = require('express');
@@ -10,11 +11,12 @@ const path = require('path');
 const crypto = require('crypto');
 
 const app = express();
+app.set('trust proxy', 1); // Render sits behind a proxy; req.ip = real visitor
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'capsules.json');
-const SEED_FILE = path.join(DATA_DIR, 'seed.json');
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, 'uploads');
+const ADMIN_KEY = process.env.ADMIN_KEY || '';
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(UPLOAD_DIR, { recursive: true });
@@ -24,17 +26,16 @@ app.use(express.urlencoded({ extended: true }));
 app.use(express.static(path.join(__dirname, 'public')));
 app.use('/uploads', express.static(UPLOAD_DIR));
 
-// ---- store (JSON file, atomic writes) ----
+// ---- store (JSON file, atomic writes; empty on first run, no seeds) ----
 function loadStore() {
   try {
     if (fs.existsSync(DATA_FILE)) {
-      return JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+      const data = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8'));
+      if (Array.isArray(data)) return data;
     }
-  } catch (e) { console.error('Could not read store, reseeding:', e.message); }
-  let seed = [];
-  try { seed = JSON.parse(fs.readFileSync(SEED_FILE, 'utf8')); } catch (e) { console.error('No seed file:', e.message); }
-  saveStore(seed);
-  return seed;
+  } catch (e) { console.error('Could not read store, starting empty:', e.message); }
+  saveStore([]);
+  return [];
 }
 function saveStore(capsules) {
   const tmp = DATA_FILE + '.tmp';
@@ -42,6 +43,20 @@ function saveStore(capsules) {
   fs.renameSync(tmp, DATA_FILE);
 }
 let capsules = loadStore();
+const isApproved = c => c.status === 'approved';
+const isPending = c => c.status === 'pending';
+
+// ---- admin auth (ADMIN_KEY env var; header x-admin-key or ?key=) ----
+function requireAdmin(req, res, next) {
+  if (!ADMIN_KEY) return res.status(503).json({ error: 'Admin is not set up: ADMIN_KEY environment variable is missing on the server.' });
+  const given = req.get('x-admin-key') || req.query.key || '';
+  const a = Buffer.from(String(given));
+  const b = Buffer.from(ADMIN_KEY);
+  if (a.length !== b.length || !crypto.timingSafeEqual(a, b)) {
+    return res.status(401).json({ error: 'Wrong admin key.' });
+  }
+  next();
+}
 
 // ---- uploads ----
 const storage = multer.diskStorage({
@@ -64,6 +79,29 @@ const photoFields = upload.fields([
   { name: 'newPhoto', maxCount: 1 }
 ]);
 
+function deleteFile(publicPath) {
+  if (!publicPath || !publicPath.startsWith('/uploads/')) return;
+  try { fs.unlinkSync(path.join(UPLOAD_DIR, path.basename(publicPath))); } catch (e) { /* already gone */ }
+}
+function deleteUploaded(req) {
+  if (!req.files) return;
+  for (const field of Object.values(req.files)) {
+    for (const f of field) { try { fs.unlinkSync(f.path); } catch (e) { /* gone */ } }
+  }
+}
+
+// ---- simple rate limit: 10 uploads/hour/IP (in-memory) ----
+const uploadLog = new Map(); // ip -> [timestamps]
+function rateLimited(ip) {
+  const now = Date.now();
+  const hourAgo = now - 60 * 60 * 1000;
+  const hits = (uploadLog.get(ip) || []).filter(t => t > hourAgo);
+  if (hits.length >= 10) { uploadLog.set(ip, hits); return true; }
+  hits.push(now);
+  uploadLog.set(ip, hits);
+  return false;
+}
+
 // ---- geocoding (Nominatim, free, no key) ----
 async function geocode(query) {
   const url = 'https://nominatim.openstreetmap.org/search?format=json&limit=1&q=' + encodeURIComponent(query);
@@ -80,12 +118,12 @@ async function geocode(query) {
   };
 }
 
-// ---- API ----
+// ---- public API (approved entries only) ----
 app.get('/api/capsules', (req, res) => {
   const q = (req.query.q || '').toLowerCase().trim();
-  let list = capsules;
+  let list = capsules.filter(isApproved);
   if (q) {
-    list = capsules.filter(c =>
+    list = list.filter(c =>
       [c.title, c.street, c.town, c.state, c.story].join(' ').toLowerCase().includes(q)
     );
   }
@@ -93,7 +131,7 @@ app.get('/api/capsules', (req, res) => {
 });
 
 app.get('/api/capsules/:id', (req, res) => {
-  const c = capsules.find(x => x.id === req.params.id);
+  const c = capsules.find(x => x.id === req.params.id && isApproved(x));
   if (!c) return res.status(404).json({ error: 'Not found' });
   res.json(c);
 });
@@ -111,15 +149,24 @@ app.get('/api/geocode', async (req, res) => {
   }
 });
 
+// Visitor upload -> pending review. Never public until approved.
 app.post('/api/capsules', (req, res) => {
+  if (rateLimited(req.ip)) {
+    return res.status(429).json({ error: 'Too many uploads from this connection. Please try again in an hour.' });
+  }
   photoFields(req, res, async (err) => {
-    if (err) return res.status(400).json({ error: err.message });
+    if (err) { deleteUploaded(req); return res.status(400).json({ error: err.message }); }
     try {
-      const b = req.body;
+      const b = req.body || {};
+      // Honeypot: real visitors never see/fill this field. Pretend success.
+      if ((b.website || '').trim() !== '') {
+        deleteUploaded(req);
+        return res.status(201).json({ ok: true, status: 'pending' });
+      }
       const title = (b.title || '').trim();
       const town = (b.town || '').trim();
-      if (!title || !town) return res.status(400).json({ error: 'Place/building name and town are required.' });
-      if (!req.files || !req.files.oldPhoto) return res.status(400).json({ error: 'An old photo is required.' });
+      if (!title || !town) { deleteUploaded(req); return res.status(400).json({ error: 'Place/building name and town are required.' }); }
+      if (!req.files || !req.files.oldPhoto) { deleteUploaded(req); return res.status(400).json({ error: 'An old photo is required.' }); }
 
       let lat = parseFloat(b.lat);
       let lon = parseFloat(b.lon);
@@ -128,12 +175,14 @@ app.post('/api/capsules', (req, res) => {
         const hit = await geocode(query).catch(() => null);
         if (hit) { lat = hit.lat; lon = hit.lon; }
       }
-      if (!isFinite(lat) || !isFinite(lon)) {
-        return res.status(400).json({ error: 'Could not find that place on the map. Check the street and town spelling.' });
-      }
+      // If the place can't be found on the map, still accept the upload for
+      // review (lat/lon null = no map pin) rather than turning people away.
+      if (!isFinite(lat) || !isFinite(lon)) { lat = null; lon = null; }
 
+      const credit = (b.credit || b.creditOld || '').trim() || 'Uploaded by a visitor';
       const entry = {
         id: crypto.randomUUID(),
+        status: 'pending',
         title,
         street: (b.street || '').trim(),
         town,
@@ -144,65 +193,70 @@ app.post('/api/capsules', (req, res) => {
         oldPhoto: '/uploads/' + req.files.oldPhoto[0].filename,
         newPhoto: req.files.newPhoto ? '/uploads/' + req.files.newPhoto[0].filename : '',
         story: (b.story || '').trim(),
-        creditOld: (b.creditOld || '').trim() || 'Uploaded by a visitor',
-        creditNew: (b.creditNew || '').trim() || 'Uploaded by a visitor',
+        creditOld: credit,
+        creditNew: (b.creditNew || '').trim() || credit,
         sourceUrl: (b.sourceUrl || '').trim(),
-        seed: false,
         createdAt: new Date().toISOString()
       };
       capsules.push(entry);
       saveStore(capsules);
-      res.status(201).json(entry);
+      res.status(201).json({ ok: true, status: 'pending', id: entry.id });
     } catch (e) {
+      deleteUploaded(req);
       res.status(500).json({ error: 'Server error: ' + e.message });
     }
   });
 });
 
-app.put('/api/capsules/:id', (req, res) => {
-  photoFields(req, res, (err) => {
-    if (err) return res.status(400).json({ error: err.message });
-    const entry = capsules.find(x => x.id === req.params.id);
-    if (!entry) return res.status(404).json({ error: 'Not found' });
-    if (entry.seed) return res.status(403).json({ error: 'Starter entries cannot be edited.' });
-    const b = req.body;
-    for (const f of ['title', 'street', 'town', 'state', 'oldYear', 'newYear', 'story', 'creditOld', 'creditNew', 'sourceUrl']) {
-      if (typeof b[f] === 'string' && b[f].trim() !== '') entry[f] = b[f].trim();
-    }
-    if (b.lat && b.lon && isFinite(parseFloat(b.lat)) && isFinite(parseFloat(b.lon))) {
-      entry.lat = parseFloat(b.lat); entry.lon = parseFloat(b.lon);
-    }
-    if (req.files && req.files.oldPhoto) {
-      deleteFile(entry.oldPhoto);
-      entry.oldPhoto = '/uploads/' + req.files.oldPhoto[0].filename;
-    }
-    if (req.files && req.files.newPhoto) {
-      deleteFile(entry.newPhoto);
-      entry.newPhoto = '/uploads/' + req.files.newPhoto[0].filename;
-    }
-    saveStore(capsules);
-    res.json(entry);
-  });
-});
+// No public editing or deleting. (PUT/DELETE /api/capsules/:id removed.)
 
-app.delete('/api/capsules/:id', (req, res) => {
-  const i = capsules.findIndex(x => x.id === req.params.id);
-  if (i === -1) return res.status(404).json({ error: 'Not found' });
-  if (capsules[i].seed) return res.status(403).json({ error: 'Starter entries cannot be deleted.' });
+// ---- admin API ----
+app.get('/api/admin/pending', requireAdmin, (req, res) => {
+  res.json(capsules.filter(isPending));
+});
+app.get('/api/admin/approved', requireAdmin, (req, res) => {
+  res.json(capsules.filter(isApproved));
+});
+app.post('/api/admin/:id/approve', requireAdmin, (req, res) => {
+  const entry = capsules.find(x => x.id === req.params.id);
+  if (!entry) return res.status(404).json({ error: 'Not found' });
+  entry.status = 'approved';
+  entry.approvedAt = new Date().toISOString();
+  saveStore(capsules);
+  res.json({ ok: true, entry });
+});
+function removeEntry(id) {
+  const i = capsules.findIndex(x => x.id === id);
+  if (i === -1) return null;
   const [removed] = capsules.splice(i, 1);
   deleteFile(removed.oldPhoto);
   deleteFile(removed.newPhoto);
   saveStore(capsules);
+  return removed;
+}
+app.post('/api/admin/:id/reject', requireAdmin, (req, res) => {
+  if (!removeEntry(req.params.id)) return res.status(404).json({ error: 'Not found' });
+  res.json({ ok: true });
+});
+app.delete('/api/admin/:id', requireAdmin, (req, res) => {
+  if (!removeEntry(req.params.id)) return res.status(404).json({ error: 'Not found' });
+  res.json({ ok: true });
+});
+app.post('/api/admin/:id/delete', requireAdmin, (req, res) => {
+  if (!removeEntry(req.params.id)) return res.status(404).json({ error: 'Not found' });
   res.json({ ok: true });
 });
 
-function deleteFile(publicPath) {
-  if (!publicPath || !publicPath.startsWith('/uploads/')) return;
-  try { fs.unlinkSync(path.join(UPLOAD_DIR, path.basename(publicPath))); } catch (e) { /* already gone */ }
-}
+app.get('/admin', (req, res) => {
+  res.sendFile(path.join(__dirname, 'public', 'admin.html'));
+});
 
-app.get('/health', (req, res) => res.json({ ok: true, capsules: capsules.length }));
+app.get('/health', (req, res) => res.json({
+  ok: true,
+  approved: capsules.filter(isApproved).length,
+  pending: capsules.filter(isPending).length
+}));
 
 app.listen(PORT, () => {
-  console.log(`Time Capsule running on port ${PORT} (${capsules.length} entries)`);
+  console.log(`Time Capsule running on port ${PORT} (${capsules.filter(isApproved).length} approved, ${capsules.filter(isPending).length} pending)`);
 });

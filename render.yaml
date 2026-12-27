@@ -18,6 +18,12 @@ services:
         value: /var/data/time-capsule
       - key: UPLOAD_DIR
         value: /var/data/time-capsule/uploads
+      # Secret key for the /admin review page. Render will prompt for the
+      # value when the Blueprint is created (sync: false = not stored in git).
+      # Pick a long password only Carl knows; uploads cannot be approved
+      # without it.
+      - key: ADMIN_KEY
+        sync: false
     disk:
       name: time-capsule-data
       mountPath: /var/data/time-capsule

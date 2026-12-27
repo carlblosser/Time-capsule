@@ -48,3 +48,31 @@ footer a { color: #2e3a4d; }
   #map { height: 340px; }
   form .row { grid-template-columns: 1fr; }
 }
+
+/* ---- approve-first rebuild additions (Dec 2026): big tap targets, previews, admin ---- */
+button.big { min-height: 56px; padding: .9rem 1.4rem; font-size: 1.1rem; border-radius: 8px; }
+button:disabled { opacity: .55; cursor: wait; }
+.searchbar button { min-height: 48px; }
+.searchbar input[type="search"] { min-height: 48px; }
+form input, form textarea { min-height: 48px; }
+form input[type="file"] { padding: .8rem .6rem; background: #f6f1e7; }
+.photo-pick { background: #f6f1e7; border: 2px dashed #b9ab90; border-radius: 8px; padding: .8rem; }
+.preview { display: block; max-width: 100%; max-height: 260px; margin-top: .6rem; border-radius: 6px; }
+.hp { position: absolute; left: -9999px; width: 1px; height: 1px; overflow: hidden; }
+.empty { font-size: 1.05rem; background: #fffdf8; border: 1px solid #d8cdb8; border-radius: 8px; padding: 1rem 1.2rem; }
+.form-msg.ok { font-size: 1.1rem; font-weight: bold; }
+.admin-card { margin-bottom: 1rem; }
+.admin-photos { display: grid; grid-template-columns: 1fr 1fr; gap: .6rem; padding: .7rem .9rem 0; }
+.admin-photos figure { margin: 0; }
+.admin-photos img { width: 100%; aspect-ratio: 4 / 3; object-fit: cover; border-radius: 6px; background: #222; }
+.admin-photos figcaption { font-size: .85rem; color: #6b5d4f; text-align: center; padding-top: .2rem; }
+.admin-photos .no-photo { display: flex; align-items: center; justify-content: center; background: #eee5d3; border-radius: 6px; min-height: 120px; }
+.admin-actions { flex-wrap: wrap; }
+.admin-actions button { flex: 1 1 220px; }
+button.approve { background: #2e6b34; }
+button.approve:hover { background: #388544; }
+@media (max-width: 600px) {
+  .admin-photos { grid-template-columns: 1fr; }
+  .form-actions { flex-direction: column; }
+  .form-actions button { width: 100%; }
+}

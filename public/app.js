@@ -1,4 +1,5 @@
-// Time Capsule front end: Leaflet map + capsule list + then/now sliders + add/edit/delete.
+// Time Capsule front end: Leaflet map + approved places + then/now sliders + easy upload.
+// Uploads go to a review queue; they do NOT appear until the admin approves them.
 const map = L.map('map').setView([39.5, -98.35], 4);
 L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
   maxZoom: 19,
@@ -10,7 +11,6 @@ const cardsEl = document.getElementById('cards');
 const listTitle = document.getElementById('listTitle');
 const searchInput = document.getElementById('searchInput');
 const searchNote = document.getElementById('searchNote');
-let allCapsules = [];
 let currentFilter = '';
 
 function esc(s) {
@@ -29,28 +29,26 @@ function cardHtml(c) {
     : `<div class="ba"><img src="${esc(c.oldPhoto)}" alt="Old photo of ${esc(c.title)}" loading="lazy">
          <span class="tag old">${esc(c.oldYear || 'THEN')}</span>
          <span class="single-note">Old photo only — no current photo yet</span></div>`;
-  const credits = [
-    c.creditOld ? `Then: ${esc(c.creditOld)}` : '',
-    c.creditNew ? `Now: ${esc(c.creditNew)}` : '',
-    c.sourceUrl ? `<a href="${esc(c.sourceUrl)}" target="_blank" rel="noopener">Source</a>` : ''
-  ].filter(Boolean).join(' · ');
-  const actions = c.seed ? '' : `<div class="actions">
-      <button class="small" onclick="startEdit('${c.id}')">Edit</button>
-      <button class="small danger" onclick="deleteCapsule('${c.id}')">Delete</button>
-    </div>`;
+  const credit = c.creditOld && c.creditOld === c.creditNew
+    ? `Photos: ${esc(c.creditOld)}`
+    : [c.creditOld ? `Then: ${esc(c.creditOld)}` : '', c.creditNew ? `Now: ${esc(c.creditNew)}` : ''].filter(Boolean).join(' · ');
   return `<article class="card" id="card-${c.id}">
     <h3>${esc(c.title)}</h3>
     <div class="place">${esc([c.street, c.town, c.state].filter(Boolean).join(', '))}</div>
     ${slider}
-    <p class="story">${esc(c.story || '')}</p>
-    <div class="credits">${credits}</div>
-    ${actions}
+    ${c.story ? `<p class="story">${esc(c.story)}</p>` : ''}
+    <div class="credits">${credit}</div>
   </article>`;
 }
 
 function render(list) {
-  cardsEl.innerHTML = list.map(cardHtml).join('') ||
-    '<p>No places match yet — try a different search, or add the first one.</p>';
+  if (!list.length) {
+    cardsEl.innerHTML = currentFilter
+      ? '<p class="empty">No places match that search yet. Try a different town or building name — or be the first to add one with the <strong>+ Add your photos</strong> button above.</p>'
+      : '<p class="empty">No places here yet — this time capsule is brand new. Be the first: tap <strong>+ Add your photos</strong> above and share an old photo of a place that\'s gone or changed.</p>';
+  } else {
+    cardsEl.innerHTML = list.map(cardHtml).join('');
+  }
   Object.values(markers).forEach(m => map.removeLayer(m));
   for (const c of list) {
     if (!isFinite(c.lat) || !isFinite(c.lon)) continue;
@@ -66,9 +64,9 @@ function render(list) {
 
 async function loadCapsules() {
   const res = await fetch('/api/capsules' + (currentFilter ? '?q=' + encodeURIComponent(currentFilter) : ''));
-  allCapsules = await res.json();
-  listTitle.textContent = currentFilter ? `Places matching “${currentFilter}” (${allCapsules.length})` : `All places (${allCapsules.length})`;
-  render(allCapsules);
+  const list = await res.json();
+  listTitle.textContent = currentFilter ? `Places matching “${currentFilter}” (${list.length})` : `All places (${list.length})`;
+  render(list);
 }
 
 async function doSearch() {
@@ -96,73 +94,69 @@ document.getElementById('resetBtn').addEventListener('click', async () => {
   map.flyTo([39.5, -98.35], 4, { duration: 1 });
 });
 
-// ---- add / edit form ----
+// ---- upload form ----
 const formSection = document.getElementById('formSection');
 const form = document.getElementById('capsuleForm');
 const formMsg = document.getElementById('formMsg');
-document.getElementById('addBtn').addEventListener('click', () => {
-  form.reset();
-  document.getElementById('editId').value = '';
-  document.getElementById('formTitle').textContent = 'Add a place';
-  document.getElementById('submitBtn').textContent = 'Save to the Time Capsule';
-  form.querySelector('[name="oldPhoto"]').required = true;
-  formMsg.textContent = '';
-  formSection.hidden = false;
-  formSection.scrollIntoView({ behavior: 'smooth' });
-});
-document.getElementById('cancelEdit').addEventListener('click', () => {
-  form.reset(); formSection.hidden = true;
-});
+const submitBtn = document.getElementById('submitBtn');
 
-window.startEdit = function (id) {
-  const c = allCapsules.find(x => x.id === id);
-  if (!c) return;
+function wirePreview(inputName, imgId) {
+  const input = form.elements[inputName];
+  const img = document.getElementById(imgId);
+  input.addEventListener('change', () => {
+    if (input.files && input.files[0]) {
+      img.src = URL.createObjectURL(input.files[0]);
+      img.hidden = false;
+    } else {
+      img.hidden = true;
+      img.removeAttribute('src');
+    }
+  });
+}
+wirePreview('oldPhoto', 'oldPreview');
+wirePreview('newPhoto', 'newPreview');
+
+function resetForm() {
   form.reset();
-  document.getElementById('editId').value = id;
-  document.getElementById('formTitle').textContent = 'Edit: ' + c.title;
-  document.getElementById('submitBtn').textContent = 'Save changes';
-  form.querySelector('[name="oldPhoto"]').required = false;
-  for (const f of ['title', 'street', 'town', 'state', 'oldYear', 'newYear', 'story', 'creditOld', 'creditNew', 'sourceUrl']) {
-    if (form.elements[f]) form.elements[f].value = c[f] || '';
-  }
-  formMsg.textContent = 'Leave the photo fields empty to keep the current photos.';
+  form.elements.state.value = 'PA';
+  document.getElementById('oldPreview').hidden = true;
+  document.getElementById('newPreview').hidden = true;
+}
+
+document.getElementById('addBtn').addEventListener('click', () => {
+  resetForm();
+  formMsg.textContent = '';
   formMsg.className = 'form-msg';
   formSection.hidden = false;
   formSection.scrollIntoView({ behavior: 'smooth' });
-};
-
-window.deleteCapsule = async function (id) {
-  const c = allCapsules.find(x => x.id === id);
-  if (!c || !confirm(`Delete “${c.title}”? This cannot be undone.`)) return;
-  const res = await fetch('/api/capsules/' + encodeURIComponent(id), { method: 'DELETE' });
-  if (!res.ok) { alert('Could not delete: ' + (await res.json()).error); return; }
-  await loadCapsules();
-};
+});
+document.getElementById('cancelBtn').addEventListener('click', () => {
+  resetForm();
+  formSection.hidden = true;
+});
 
 form.addEventListener('submit', async (e) => {
   e.preventDefault();
-  formMsg.textContent = 'Saving…';
+  formMsg.textContent = 'Sending your photos…';
   formMsg.className = 'form-msg';
-  const id = document.getElementById('editId').value;
-  const body = new FormData(form);
-  const url = id ? '/api/capsules/' + encodeURIComponent(id) : '/api/capsules';
-  const method = id ? 'PUT' : 'POST';
+  submitBtn.disabled = true;
   try {
-    const res = await fetch(url, { method, body });
+    const res = await fetch('/api/capsules', { method: 'POST', body: new FormData(form) });
     const data = await res.json();
-    if (!res.ok) { formMsg.textContent = 'Error: ' + (data.error || 'could not save'); formMsg.className = 'form-msg error'; return; }
-    formMsg.textContent = 'Saved! Your place is on the map.';
+    if (!res.ok) {
+      formMsg.textContent = 'Error: ' + (data.error || 'could not send. Please try again.');
+      formMsg.className = 'form-msg error';
+      return;
+    }
+    resetForm();
+    formMsg.textContent = 'Thanks! Your photos were sent for review and will appear once approved.';
     formMsg.className = 'form-msg ok';
-    form.reset();
-    formSection.hidden = true;
-    currentFilter = '';
-    await loadCapsules();
-    if (data.lat && data.lon) map.flyTo([data.lat, data.lon], 12, { duration: 1 });
-    const el = document.getElementById('card-' + data.id);
-    if (el) setTimeout(() => el.scrollIntoView({ behavior: 'smooth', block: 'center' }), 300);
+    formSection.scrollIntoView({ behavior: 'smooth', block: 'center' });
   } catch (err) {
     formMsg.textContent = 'Error: ' + err.message;
     formMsg.className = 'form-msg error';
+  } finally {
+    submitBtn.disabled = false;
   }
 });
 

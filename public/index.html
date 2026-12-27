@@ -15,7 +15,7 @@
 </header>
 
 <section class="searchbar">
-  <input id="searchInput" type="search" placeholder="Search a town, city, street, or building name — e.g. Mill Street, Bristol" aria-label="Search places">
+  <input id="searchInput" type="search" placeholder="Search a town, street, or building name" aria-label="Search places">
   <button id="searchBtn">Search</button>
   <button id="resetBtn" class="secondary">Show all</button>
   <span id="searchNote" class="note"></span>
@@ -26,42 +26,49 @@
 
   <section class="list-head">
     <h2 id="listTitle">All places</h2>
-    <button id="addBtn">+ Add a place</button>
+    <button id="addBtn" class="big">+ Add your photos</button>
   </section>
   <div id="cards" class="cards"></div>
 
   <section id="formSection" class="form-section" hidden>
-    <h2 id="formTitle">Add a place</h2>
-    <p class="hint">Upload an <strong>old photo</strong> of a building or place that is no longer there (or has changed), and a <strong>current photo</strong> of the same spot today. Your entry saves to the site so everyone can see it.</p>
+    <h2>Add a place</h2>
+    <p class="hint">Share an <strong>old photo</strong> of a building or place that is gone or changed. If you have a <strong>photo of the same spot today</strong>, add that too — then-and-now side by side is the best part. Photos are checked before they appear, so nothing shows up until it's approved.</p>
     <form id="capsuleForm">
-      <input type="hidden" id="editId">
-      <label>Place / building name * <input name="title" required maxlength="120" placeholder="e.g. Grand Theater"></label>
-      <label>Street <input name="street" maxlength="160" placeholder="e.g. Mill Street"></label>
+      <!-- Honeypot: hidden from people, catches spam bots. Leave it empty. -->
+      <label class="hp" aria-hidden="true">Website <input name="website" tabindex="-1" autocomplete="off"></label>
+
+      <label class="photo-pick">1. Old photo *
+        <input type="file" name="oldPhoto" accept="image/*" required>
+        <img id="oldPreview" class="preview" alt="" hidden>
+      </label>
+      <label class="photo-pick">2. Photo of the same spot today (if you have one)
+        <input type="file" name="newPhoto" accept="image/*">
+        <img id="newPreview" class="preview" alt="" hidden>
+      </label>
+
+      <label>3. Place / building name * <input name="title" required maxlength="120" placeholder="e.g. Grand Theater"></label>
       <div class="row">
         <label>Town / city * <input name="town" required maxlength="100" placeholder="e.g. Bristol"></label>
         <label>State <input name="state" maxlength="40" placeholder="e.g. PA" value="PA"></label>
       </div>
+      <label>Street (optional) <input name="street" maxlength="160" placeholder="e.g. Mill Street"></label>
       <div class="row">
-        <label>Old photo year <input name="oldYear" maxlength="20" placeholder="e.g. 1928"></label>
-        <label>Current photo year <input name="newYear" maxlength="20" placeholder="e.g. 2025"></label>
+        <label>Old photo year (optional) <input name="oldYear" maxlength="20" inputmode="numeric" placeholder="e.g. 1928"></label>
+        <label>Today photo year (optional) <input name="newYear" maxlength="20" inputmode="numeric" placeholder="e.g. 2026"></label>
       </div>
-      <label>Old photo * <input type="file" name="oldPhoto" accept="image/*" required></label>
-      <label>Current photo <input type="file" name="newPhoto" accept="image/*"></label>
-      <label>Story <textarea name="story" rows="4" maxlength="2000" placeholder="What was here? What happened to it? What stands there now?"></textarea></label>
-      <label>Your name or photo credit (old photo) <input name="creditOld" maxlength="160" placeholder="e.g. Photo by …"></label>
-      <label>Photo credit (current photo) <input name="creditNew" maxlength="160" placeholder="e.g. Photo by …"></label>
-      <label>Source link (optional) <input name="sourceUrl" type="url" maxlength="300" placeholder="https://…"></label>
+      <label>The story (optional) <textarea name="story" rows="4" maxlength="2000" placeholder="What was here? What happened to it? What stands there now?"></textarea></label>
+      <label>Your name (optional, shown as photo credit) <input name="credit" maxlength="160" placeholder="e.g. Carl B."></label>
       <div class="form-actions">
-        <button type="submit" id="submitBtn">Save to the Time Capsule</button>
-        <button type="button" id="cancelEdit" class="secondary">Cancel</button>
+        <button type="submit" id="submitBtn" class="big">Send my photos</button>
+        <button type="button" id="cancelBtn" class="secondary big">Cancel</button>
       </div>
-      <p id="formMsg" class="form-msg"></p>
+      <p id="formMsg" class="form-msg" role="status"></p>
     </form>
   </section>
 </main>
 
 <footer>
-  <p>Old photos are credited to their sources on each entry. Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Place search by <a href="https://nominatim.org" target="_blank" rel="noopener">Nominatim</a>.</p>
+  <p>Photos are credited to the people who shared them, and every upload is reviewed before it appears. Map data © <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors. Place search by <a href="https://nominatim.org" target="_blank" rel="noopener">Nominatim</a>.</p>
 </footer>
 
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>

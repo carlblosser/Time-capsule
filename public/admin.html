@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Time Capsule — Review uploads</title>
+<link rel="stylesheet" href="styles.css">
+</head>
+<body>
+<header>
+  <h1>🕰️ Time Capsule review</h1>
+  <p class="tagline">Nothing visitors upload shows on the site until you approve it here.</p>
+</header>
+
+<main>
+  <section id="keySection" class="form-section">
+    <h2>Enter your admin key</h2>
+    <form id="keyForm">
+      <label>Admin key <input id="keyInput" type="password" autocomplete="current-password" placeholder="The ADMIN_KEY you set on Render"></label>
+      <div class="form-actions">
+        <button type="submit" class="big">Open review queue</button>
+      </div>
+      <p id="keyMsg" class="form-msg" role="status"></p>
+    </form>
+  </section>
+
+  <section id="queueSection" hidden>
+    <div class="list-head">
+      <h2 id="pendingTitle">Waiting for review</h2>
+      <button id="refreshBtn" class="secondary">Refresh</button>
+    </div>
+    <div id="pendingList"></div>
+
+    <div class="list-head">
+      <h2 id="approvedTitle">On the site now</h2>
+    </div>
+    <div id="approvedList"></div>
+
+    <p class="note" style="margin-top:1.5rem"><button id="forgetBtn" class="secondary small">Forget key on this device</button></p>
+  </section>
+</main>
+
+<script src="admin.js"></script>
+</body>
+</html>
