@@ -146,6 +146,26 @@ async function geocode(query) {
   };
 }
 
+// Backfill map pins for entries whose address lookup failed at upload.
+// Tries the street address first, then falls back to the town center so
+// every approved place at least gets a pin on the map.
+async function backfillPins() {
+  let changed = false;
+  for (const entry of capsules) {
+    if (entry.lat != null && entry.lon != null) continue;
+    const queries = [
+      [entry.street, entry.town, entry.state, 'USA'].filter(Boolean).join(', '),
+      [entry.town, entry.state, 'USA'].filter(Boolean).join(', ')
+    ];
+    for (const q of queries) {
+      const hit = await geocode(q).catch(() => null);
+      if (hit) { entry.lat = hit.lat; entry.lon = hit.lon; changed = true; break; }
+    }
+  }
+  if (changed) saveStore(capsules);
+}
+backfillPins().catch(e => console.error('Pin backfill failed:', e.message));
+
 // ---- public API (approved entries only) ----
 app.get('/api/capsules', (req, res) => {
   const q = (req.query.q || '').toLowerCase().trim();
