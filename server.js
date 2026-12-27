@@ -289,6 +289,18 @@ app.post('/api/admin/:id/approve', requireAdmin, (req, res) => {
   saveStore(capsules);
   res.json({ ok: true, entry });
 });
+app.post('/api/admin/approve-all', requireAdmin, (req, res) => {
+  let count = 0;
+  for (const entry of capsules) {
+    if (entry.status === 'pending') {
+      entry.status = 'approved';
+      entry.approvedAt = new Date().toISOString();
+      count++;
+    }
+  }
+  if (count) saveStore(capsules);
+  res.json({ ok: true, approved: count });
+});
 function removeEntry(id) {
   const i = capsules.findIndex(x => x.id === id);
   if (i === -1) return null;
