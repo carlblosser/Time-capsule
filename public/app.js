@@ -19,24 +19,40 @@ let currentList = [];
 let currentAdTown = '';
 let currentAdState = '';
 let initialAdShown = false;
+let adRotationTimer = null;
 
 function showAdFor(town, state) {
   currentAdTown = town || '';
   currentAdState = state || '';
+  if (adRotationTimer) {
+    clearInterval(adRotationTimer);
+    adRotationTimer = null;
+  }
   const img = document.getElementById('adImage');
   const link = document.getElementById('adLink');
   if (!img || !link) return;
   const wantedTown = String(town || '').trim().toLowerCase();
   const wantedState = String(state || '').trim().toLowerCase();
-  const ad = wantedTown ? ads.find(a => String(a.town || '').trim().toLowerCase() === wantedTown && (!wantedState || String(a.state || '').trim().toLowerCase() === wantedState)) : null;
-  if (ad) {
-    img.src = ad.image;
-    img.alt = ad.alt || '';
-    link.href = ad.link;
-  } else {
-    img.src = 'ad-placeholder.svg';
-    img.alt = 'Your business here — advertise on Time Capsule USA';
-    link.href = 'mailto:carlblosser72@gmail.com?subject=Advertising%20on%20Time%20Capsule%20USA';
+  const matchingAds = wantedTown ? ads.filter(a => String(a.town || '').trim().toLowerCase() === wantedTown && (!wantedState || String(a.state || '').trim().toLowerCase() === wantedState)) : [];
+  let adIndex = 0;
+  const displayAd = () => {
+    const ad = matchingAds[adIndex];
+    if (ad) {
+      img.src = ad.image;
+      img.alt = ad.alt || '';
+      link.href = ad.link;
+    } else {
+      img.src = 'ad-placeholder.svg';
+      img.alt = 'Your business here — advertise on Time Capsule USA';
+      link.href = 'mailto:carlblosser72@gmail.com?subject=Advertising%20on%20Time%20Capsule%20USA';
+    }
+  };
+  displayAd();
+  if (matchingAds.length > 1) {
+    adRotationTimer = setInterval(() => {
+      adIndex = (adIndex + 1) % matchingAds.length;
+      displayAd();
+    }, 8000);
   }
 }
 
