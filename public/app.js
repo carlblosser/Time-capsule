@@ -13,6 +13,52 @@ const searchInput = document.getElementById('searchInput');
 const searchNote = document.getElementById('searchNote');
 let currentFilter = '';
 
+// ---- local advertising banner ----
+let ads = [];
+let currentList = [];
+let currentAdTown = '';
+let currentAdState = '';
+let initialAdShown = false;
+
+function showAdFor(town, state) {
+  currentAdTown = town || '';
+  currentAdState = state || '';
+  const img = document.getElementById('adImage');
+  const link = document.getElementById('adLink');
+  if (!img || !link) return;
+  const wantedTown = String(town || '').trim().toLowerCase();
+  const wantedState = String(state || '').trim().toLowerCase();
+  const ad = wantedTown ? ads.find(a => String(a.town || '').trim().toLowerCase() === wantedTown && (!wantedState || String(a.state || '').trim().toLowerCase() === wantedState)) : null;
+  if (ad) {
+    img.src = ad.image;
+    img.alt = ad.alt || '';
+    link.href = ad.link;
+  } else {
+    img.src = 'ad-placeholder.svg';
+    img.alt = 'Your business here — advertise on Time Capsule USA';
+    link.href = 'mailto:carlblosser72@gmail.com?subject=Advertising%20on%20Time%20Capsule%20USA';
+  }
+}
+
+async function loadAds() {
+  try {
+    const res = await fetch('ads.json');
+    const data = await res.json();
+    ads = Array.isArray(data) ? data : [];
+  } catch {
+    ads = [];
+  }
+  if (currentAdTown) showAdFor(currentAdTown, currentAdState);
+}
+loadAds();
+
+cardsEl.addEventListener('click', e => {
+  const card = e.target.closest ? e.target.closest('.card') : null;
+  if (!card) return;
+  const place = currentList.find(c => 'card-' + c.id === card.id);
+  if (place) showAdFor(place.town, place.state);
+});
+
 function esc(s) {
   return String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 }
@@ -42,6 +88,8 @@ function cardHtml(c) {
 }
 
 function render(list) {
+  currentList = list;
+  if (currentFilter) showAdFor(list[0] && list[0].town, list[0] && list[0].state);
   if (!list.length) {
     cardsEl.innerHTML = currentFilter
       ? '<p class="empty">No places match that search yet. Try a different town or building name — or be the first to add one with the <strong>+ Add your photos</strong> button above.</p>'
@@ -55,6 +103,7 @@ function render(list) {
     const m = L.marker([c.lat, c.lon]).addTo(map)
       .bindPopup(`<strong>${esc(c.title)}</strong><br>${esc([c.town, c.state].filter(Boolean).join(', '))}`);
     m.on('click', () => {
+      showAdFor(c.town, c.state);
       const el = document.getElementById('card-' + c.id);
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
@@ -67,6 +116,18 @@ async function loadCapsules() {
   const list = await res.json();
   listTitle.textContent = currentFilter ? `Places matching “${currentFilter}” (${list.length})` : `All places (${list.length})`;
   render(list);
+  if (!initialAdShown) {
+    initialAdShown = true;
+    const counts = {};
+    let best = null;
+    for (const c of list) {
+      if (!c.town) continue;
+      const key = c.town.toLowerCase() + '|' + String(c.state || '').toLowerCase();
+      counts[key] = (counts[key] || 0) + 1;
+      if (!best || counts[key] > counts[best.key]) best = { key: key, town: c.town, state: c.state };
+    }
+    if (best) showAdFor(best.town, best.state);
+  }
 }
 
 async function doSearch() {
