@@ -24,6 +24,15 @@ services:
       # without it.
       - key: ADMIN_KEY
         sync: false
+      # Email alert when a visitor uploads photos (link goes to /admin).
+      - key: NOTIFY_EMAIL
+        sync: false
+      - key: SMTP_USER
+        sync: false
+      - key: SMTP_PASS
+        sync: false
+      - key: SITE_URL
+        value: https://time-capsule-vim2.onrender.com
     disk:
       name: time-capsule-data
       mountPath: /var/data/time-capsule
