@@ -124,7 +124,7 @@ function rateLimited(ip) {
   const now = Date.now();
   const hourAgo = now - 60 * 60 * 1000;
   const hits = (uploadLog.get(ip) || []).filter(t => t > hourAgo);
-  if (hits.length >= 10) { uploadLog.set(ip, hits); return true; }
+  if (hits.length >= 60) { uploadLog.set(ip, hits); return true; }
   hits.push(now);
   uploadLog.set(ip, hits);
   return false;
