@@ -80,4 +80,4 @@ button.approve:hover { background: #388544; }
 }
 .ad-banner { max-width: 1100px; margin: .6rem auto 0; padding: 0 1rem; text-align: center; }
 .ad-label { display: block; font-size: .7rem; letter-spacing: .12em; text-transform: uppercase; color: #8a755a; margin-bottom: .2rem; }
-.ad-banner img { width: 100%; max-height: 180px; object-fit: cover; border-radius: 8px; display: block; }
+.ad-banner img { width: 100%; max-height: 300px; object-fit: cover; border-radius: 8px; display: block; }
