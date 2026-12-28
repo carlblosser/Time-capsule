@@ -11,6 +11,7 @@ const cardsEl = document.getElementById('cards');
 const listTitle = document.getElementById('listTitle');
 const searchInput = document.getElementById('searchInput');
 const searchNote = document.getElementById('searchNote');
+const backBtn = document.getElementById('backBtn');
 let currentFilter = '';
 
 // ---- local advertising banner ----
@@ -130,7 +131,12 @@ function render(list) {
 async function loadCapsules() {
   const res = await fetch('/api/capsules' + (currentFilter ? '?q=' + encodeURIComponent(currentFilter) : ''));
   const list = await res.json();
-  listTitle.textContent = currentFilter ? `Places matching “${currentFilter}” (${list.length})` : `All places (${list.length})`;
+  backBtn.hidden = !currentFilter;
+  if (currentFilter && list.length && list.every(c => c.town === list[0].town && c.state === list[0].state)) {
+    listTitle.textContent = `${list[0].town}, ${list[0].state} (${list.length} place${list.length === 1 ? '' : 's'})`;
+  } else {
+    listTitle.textContent = currentFilter ? `Places matching “${currentFilter}” (${list.length})` : `All places (${list.length})`;
+  }
   render(list);
   if (!initialAdShown) {
     initialAdShown = true;
@@ -162,6 +168,7 @@ async function doSearch() {
   } catch (e) { searchNote.textContent = 'Map search failed — showing text matches only.'; }
   currentFilter = q;
   await loadCapsules();
+  document.querySelector('.list-head').scrollIntoView({ behavior: 'smooth' });
 }
 
 document.getElementById('searchBtn').addEventListener('click', doSearch);
@@ -169,6 +176,12 @@ searchInput.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preven
 document.getElementById('resetBtn').addEventListener('click', async () => {
   searchInput.value = ''; currentFilter = ''; searchNote.textContent = ''; await loadCapsules();
   map.flyTo([39.5, -98.35], 4, { duration: 1 });
+});
+backBtn.addEventListener('click', async () => {
+  searchInput.value = ''; currentFilter = ''; searchNote.textContent = ''; await loadCapsules();
+  map.flyTo([39.5, -98.35], 4, { duration: 1 });
+  document.querySelector('.searchbar').scrollIntoView({ behavior: 'smooth' });
+  searchInput.focus();
 });
 
 // ---- upload form ----
