@@ -186,7 +186,14 @@ app.get('/api/capsules', (req, res) => {
   const q = (req.query.q || '').toLowerCase().trim();
   let list = capsules.filter(isApproved);
   if (q) {
-    list = list.filter(c =>
+    // A town search shows only that town: "bristol" or "bristol pa" -> Bristol, PA only.
+    const words = q.replace(/,/g, ' ').split(/\s+/).filter(Boolean);
+    const townMatches = list.filter(c => {
+      const town = String(c.town || '').toLowerCase();
+      const state = String(c.state || '').toLowerCase();
+      return words.join(' ') === town || words.join(' ') === town + ' ' + state;
+    });
+    list = townMatches.length ? townMatches : list.filter(c =>
       [c.title, c.street, c.town, c.state, c.story].join(' ').toLowerCase().includes(q)
     );
   }
