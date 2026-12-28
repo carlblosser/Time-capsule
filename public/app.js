@@ -105,9 +105,9 @@ function cardHtml(c) {
 }
 
 function render(list) {
-  currentList = list;
+  currentList = currentFilter ? list : [];
   if (currentFilter) showAdFor(list[0] && list[0].town, list[0] && list[0].state);
-  if (!list.length) {
+  if (!currentFilter) { cardsEl.innerHTML = '<p class="empty">Search a town above, or tap a map pin, to see its then-and-now photos.</p>'; } else if (!list.length) {
     cardsEl.innerHTML = currentFilter
       ? '<p class="empty">No places match that search yet. Try a different town or building name — or be the first to add one with the <strong>+ Add your photos</strong> button above.</p>'
       : '<p class="empty">No places here yet — this time capsule is brand new. Be the first: tap <strong>+ Add your photos</strong> above and share an old photo of a place that\'s gone or changed.</p>';
@@ -139,7 +139,7 @@ async function loadCapsules() {
   if (currentFilter && list.length && list.every(c => c.town === list[0].town && c.state === list[0].state)) {
     listTitle.textContent = `${list[0].town}, ${list[0].state} (${list.length} place${list.length === 1 ? '' : 's'})`;
   } else {
-    listTitle.textContent = currentFilter ? `Places matching “${currentFilter}” (${list.length})` : `All places (${list.length})`;
+    listTitle.textContent = currentFilter ? `Places matching “${currentFilter}” (${list.length})` : 'Find a town';
   }
   render(list);
   if (!initialAdShown) {
