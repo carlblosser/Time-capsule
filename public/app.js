@@ -119,8 +119,12 @@ function render(list) {
     if (!isFinite(c.lat) || !isFinite(c.lon)) continue;
     const m = L.marker([c.lat, c.lon]).addTo(map)
       .bindPopup(`<strong>${esc(c.title)}</strong><br>${esc([c.town, c.state].filter(Boolean).join(', '))}`);
-    m.on('click', () => {
+    m.on('click', async () => {
       showAdFor(c.town, c.state);
+      currentFilter = [c.town, c.state].filter(Boolean).join(' ');
+      searchInput.value = currentFilter;
+      searchNote.textContent = '';
+      await loadCapsules();
       const el = document.getElementById('card-' + c.id);
       if (el) el.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
