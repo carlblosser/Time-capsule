@@ -45,6 +45,8 @@ function entryHtml(c, actionsHtml) {
   </article>`;
 }
 
+async function loadViews() { const box = document.getElementById('viewsBox'); try { const v = await api('/api/admin/views'); const rows = (v.towns || []).map(t => `<div style="display:flex;justify-content:space-between;max-width:520px;border-bottom:1px solid #999;padding:.3rem 0"><span>${esc(t.town)}</span><strong>${t.count}</strong></div>`).join(''); box.innerHTML = `<div style="font-size:2rem;font-weight:bold;margin-bottom:.5rem">Total site views: ${v.total}</div>` + (rows || '<div>No town views yet.</div>'); } catch (e) { box.textContent = 'Views could not load: ' + e.message; } }
+
 async function loadQueue() {
   const [pending, approved] = await Promise.all([
     api('/api/admin/pending'),
@@ -63,6 +65,7 @@ async function loadQueue() {
     : '<p class="empty">Nothing on the site yet.</p>';
   keySection.hidden = true;
   queueSection.hidden = false;
+  loadViews();
 }
 
 window.approveEntry = async function (id) {
