@@ -13,6 +13,8 @@ const searchInput = document.getElementById('searchInput');
 const searchNote = document.getElementById('searchNote');
 const backBtn = document.getElementById('backBtn');
 let currentFilter = '';
+const countedTowns = new Set();
+function countView(town, state) { fetch('/api/views', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(town ? { town: town, state: state || '' } : {}) }).catch(() => {}); }
 
 // ---- local advertising banner ----
 let ads = [];
@@ -142,6 +144,7 @@ async function loadCapsules() {
     listTitle.textContent = currentFilter ? `Places matching “${currentFilter}” (${list.length})` : 'Find a town';
   }
   render(list);
+if (currentFilter && list.length && list.every(c => c.town === list[0].town && c.state === list[0].state)) { const key = list[0].town + '|' + (list[0].state || ''); if (!countedTowns.has(key)) { countedTowns.add(key); countView(list[0].town, list[0].state); } }
   if (!initialAdShown) {
     initialAdShown = true;
     const counts = {};
@@ -254,4 +257,4 @@ form.addEventListener('submit', async (e) => {
   }
 });
 
-loadCapsules();
+countView(); loadCapsules();
