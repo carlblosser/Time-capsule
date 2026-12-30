@@ -16,6 +16,7 @@ app.set('trust proxy', 1); // Render sits behind a proxy; req.ip = real visitor
 const PORT = process.env.PORT || 3000;
 const DATA_DIR = process.env.DATA_DIR || path.join(__dirname, 'data');
 const DATA_FILE = path.join(DATA_DIR, 'capsules.json');
+const VIEWS_FILE = path.join(DATA_DIR, 'views.json');
 const UPLOAD_DIR = process.env.UPLOAD_DIR || path.join(__dirname, 'uploads');
 const ADMIN_KEY = process.env.ADMIN_KEY || '';
 
@@ -71,6 +72,9 @@ function saveStore(capsules) {
   fs.renameSync(tmp, DATA_FILE);
 }
 let capsules = loadStore();
+let views = loadViews();
+function loadViews() { try { if (fs.existsSync(VIEWS_FILE)) { const v = JSON.parse(fs.readFileSync(VIEWS_FILE, 'utf8')); if (v && typeof v.total === 'number' && v.towns) return v; } } catch (e) {} return { total: 0, towns: {} }; }
+function saveViews() { const tmp = VIEWS_FILE + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(views, null, 2)); fs.renameSync(tmp, VIEWS_FILE); }
 const isApproved = c => c.status === 'approved';
 const isPending = c => c.status === 'pending';
 
@@ -281,6 +285,8 @@ app.post('/api/capsules', (req, res) => {
 
 // No public editing or deleting. (PUT/DELETE /api/capsules/:id removed.)
 
+app.post('/api/views', (req, res) => { const town = String((req.body || {}).town || '').trim().slice(0, 80); const state = String((req.body || {}).state || '').trim().slice(0, 20); if (!town) { views.total += 1; } else { const match = capsules.find(c => isApproved(c) && String(c.town || '').toLowerCase() === town.toLowerCase() && (!state || String(c.state || '').toLowerCase() === state.toLowerCase())); if (!match) return res.json({ ok: true, counted: false }); const key = match.town + (match.state ? ', ' + match.state : ''); views.towns[key] = (views.towns[key] || 0) + 1; } try { saveViews(); } catch (e) {} res.json({ ok: true, counted: true }); });
+
 // ---- admin API ----
 app.get('/api/admin/pending', requireAdmin, (req, res) => {
   res.json(capsules.filter(isPending));
@@ -288,6 +294,8 @@ app.get('/api/admin/pending', requireAdmin, (req, res) => {
 app.get('/api/admin/approved', requireAdmin, (req, res) => {
   res.json(capsules.filter(isApproved));
 });
+
+app.get('/api/admin/views', requireAdmin, (req, res) => { const towns = Object.entries(views.towns).map(([town, count]) => ({ town, count })).sort((a, b) => b.count - a.count); res.json({ total: views.total, towns }); });
 app.post('/api/admin/:id/approve', requireAdmin, (req, res) => {
   const entry = capsules.find(x => x.id === req.params.id);
   if (!entry) return res.status(404).json({ error: 'Not found' });
